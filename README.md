@@ -1,6 +1,8 @@
 # yuuhi
 
-Linux の [UHID](https://docs.kernel.org/hid/uhid.html) を使って、Spinel の Ruby プログラムから仮想 HID デバイスを作るライブラリです。ブロックを抜けると、例外が発生した場合もデバイスを破棄します。
+[日本語](README.ja.md)
+
+yuuhi lets you create virtual HID devices from Ruby programs running on Spinel using the Linux [UHID](https://docs.kernel.org/hid/uhid.html) interface. It destroys the device when the block exits, even if an exception occurs.
 
 ```ruby
 require "yuuhi"
@@ -12,9 +14,9 @@ Yuuhi::Joystick.open do |stick|
 end
 ```
 
-## サンプルを試す
+## Run the example
 
-Linux の UHID と hidraw、Spinel、C コンパイラを使います。開発環境は Linux/aarch64、Spinel 2026.11.29 です。`/dev/uhid` が見つからない場合、UHID がモジュールなら `sudo modprobe uhid` で読み込めます。
+You'll need Linux with UHID and hidraw support, Spinel, and a C compiler. The development environment is Linux on aarch64 with Spinel 2026.11.29. If `/dev/uhid` is missing and your kernel provides UHID as a module, load it with `sudo modprobe uhid`.
 
 ```sh
 cd examples/joystick
@@ -22,7 +24,7 @@ spin build
 sudo ./build/bin/joystick
 ```
 
-サンプルは作成したジョイスティックの hidraw を開き、送信した座標をカーネルから読み戻して照合します。デバイス番号は実行ごとに変わります。
+The example opens the virtual joystick's hidraw device, reads the coordinates back from the kernel, and checks that they match the values it sent. Device numbers may vary between runs.
 
 ```text
 hid_id=1 hidraw=/dev/hidraw0
@@ -31,16 +33,18 @@ sent=[50, -30] received=[50, -30]
 sent=[0, 0] received=[0, 0]
 ```
 
-## 自分のアプリで使う
+## Use yuuhi in your app
 
-アプリと `yuuhi` を同じ親ディレクトリに置き、アプリの `spin.toml` にパス依存を追加します。
+Place your app and `yuuhi` in the same parent directory, then add a path dependency to your app's `spin.toml`.
 
 ```toml
 [dependencies]
 yuuhi = { path = "../yuuhi" }
 ```
 
-`Yuuhi::Joystick.open(name: "My Joystick")` は 2 軸の絶対座標を扱います。`move(x, y)` には各軸とも -127 から 127 までの整数を渡します。任意のレポートディスクリプタを使う場合は、次のように `Yuuhi::Device.open` と `input` でバイト列を指定します。
+`Yuuhi::Joystick.open(name: "My Joystick")` creates a joystick with two absolute axes. Pass integers from -127 to 127 inclusive for both coordinates in `move(x, y)`.
+
+To use a custom HID report descriptor, pass the descriptor bytes to `Yuuhi::Device.open` and the report bytes to `input`. This example uses the built-in joystick descriptor.
 
 ```ruby
 require "yuuhi"
@@ -50,14 +54,16 @@ Yuuhi::Device.open(name: "My Controller", descriptor: Yuuhi::Joystick::DESCRIPTO
 end
 ```
 
-- `Device.open` は `UHID_CREATE2` を送り、`UHID_START` を待ってからブロックを呼びます。`name` は最大 127 バイト、`descriptor` は 1〜4096 バイトです。任意のキーワードは `bus`（既定値は `BUS_VIRTUAL`）、`vendor`、`product`、`version`、`country`、`phys` です。
-- `input(report)` は 1〜4096 バイトの String を 1 件の入力レポートとして送り、送信したペイロードのバイト数を返します。レポート ID がある場合、先頭に ID を含めます。デバイスからホストへの入力送信に対応しています。ホストからの出力や Feature レポートの処理は未実装です。
-- `hid_id` は HID-BPF のアタッチに使える整数です。`sysfs_path` と `hidraw_path` は作成したデバイスのパスを返します。各デバイスに固有の識別子を割り当てているため、同名の機器を同時に使えます。
-- `close` で早めに破棄でき、`closed?` で状態を確認できます。登録やデバイス検出の待ち時間は各 3 秒で、タイムアウト時は `IOError` になります。
+- `Device.open` sends `UHID_CREATE2` and waits for `UHID_START` before calling the block. The maximum length of `name` is 127 bytes. The `descriptor` must be 1 to 4096 bytes long. Optional keyword arguments are `bus` (defaults to `BUS_VIRTUAL`), `vendor`, `product`, `version`, `country`, and `phys`.
+- `input(report)` sends a `String` of 1 to 4096 bytes as a single input report and returns the number of payload bytes sent. If the report has an ID, include it as the first byte. yuuhi supports input reports from the device to the host. It doesn't yet handle output or feature reports from the host.
+- `hid_id` returns an integer you can use to attach a HID-BPF program. `sysfs_path` and `hidraw_path` return the device's paths. Each device gets a unique identifier, so you can use multiple devices with the same name at once.
+- Call `close` to destroy the device early and `closed?` to check whether it's closed. Registration and device discovery each have a three-second timeout. A timeout raises `IOError`.
 
-## テスト
+## Tests
 
-ルートで `spin test` を実行すると、一般ユーザーで UHID パケットの配置と入力値の境界を検証できます。実機テストは同名のデバイスを 2 台作り、hidraw 経由の送受信と例外時の後片付けを確認します。
+Run `spin test` from the project root as a regular user to check UHID packet layout and input boundaries.
+
+The integration test creates two devices with the same name, checks that reports sent to each device can be read back via hidraw, and verifies cleanup after an exception.
 
 ```sh
 mkdir -p build
