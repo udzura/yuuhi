@@ -2,7 +2,35 @@
 
 [日本語](README.ja.md)
 
-yuuhi lets you create virtual HID devices from Ruby programs running on Spinel using the Linux [UHID](https://docs.kernel.org/hid/uhid.html) interface. It destroys the device when the block exits, even if an exception occurs.
+yuuhi lets you create virtual HID devices in CRuby and Spinel using the Linux [UHID](https://docs.kernel.org/hid/uhid.html) interface. It destroys the device when the block exits, even if an exception occurs.
+
+## Requirements
+
+You need read and write access to `/dev/uhid`. If the device is missing and your kernel provides UHID as a module, load it with `sudo modprobe uhid`. The example also requires read access to the joystick's hidraw device.
+
+Tested on Linux/aarch64 with CRuby 3.4.13 and Spinel 2026.11.29.
+
+## Installation
+
+### CRuby 3.1+
+
+Once yuuhi is published on RubyGems.org, you can install it with `gem install yuuhi`. To try 0.1.0 from source, run these commands from the repository root.
+
+```sh
+gem build yuuhi.gemspec
+gem install --local yuuhi-0.1.0.gem
+```
+
+### Spinel
+
+Place your app and `yuuhi` in the same parent directory, then add a path dependency to your app's `spin.toml`.
+
+```toml
+[dependencies]
+yuuhi = { path = "../yuuhi" }
+```
+
+## Usage
 
 ```ruby
 require "yuuhi"
@@ -12,34 +40,6 @@ Yuuhi::Joystick.open do |stick|
   stick.move(50, -30)
   stick.move(0, 0)
 end
-```
-
-## Run the example
-
-You'll need Linux with UHID and hidraw support, Spinel, and a C compiler. The development environment is Linux on aarch64 with Spinel 2026.11.29. If `/dev/uhid` is missing and your kernel provides UHID as a module, load it with `sudo modprobe uhid`.
-
-```sh
-cd examples/joystick
-spin build
-sudo ./build/bin/joystick
-```
-
-The example opens the virtual joystick's hidraw device, reads the coordinates back from the kernel, and checks that they match the values it sent. Device numbers may vary between runs.
-
-```text
-hid_id=1 hidraw=/dev/hidraw0
-sent=[3, -2] received=[3, -2]
-sent=[50, -30] received=[50, -30]
-sent=[0, 0] received=[0, 0]
-```
-
-## Use yuuhi in your app
-
-Place your app and `yuuhi` in the same parent directory, then add a path dependency to your app's `spin.toml`.
-
-```toml
-[dependencies]
-yuuhi = { path = "../yuuhi" }
 ```
 
 `Yuuhi::Joystick.open(name: "My Joystick")` creates a joystick with two absolute axes. Pass integers from -127 to 127 inclusive for both coordinates in `move(x, y)`.
@@ -59,9 +59,28 @@ end
 - `hid_id` returns an integer you can use to attach a HID-BPF program. `sysfs_path` and `hidraw_path` return the device's paths. Each device gets a unique identifier, so you can use multiple devices with the same name at once.
 - Call `close` to destroy the device early and `closed?` to check whether it's closed. Registration and device discovery each have a three-second timeout. A timeout raises `IOError`.
 
+## Run the Spinel example
+
+With a C compiler installed, run these commands from the repository root.
+
+```sh
+cd examples/joystick
+spin build
+sudo ./build/bin/joystick
+```
+
+The example opens the virtual joystick's hidraw device, reads the coordinates back from the kernel, and checks that they match the values it sent. Device numbers may vary between runs.
+
+```text
+hid_id=1 hidraw=/dev/hidraw0
+sent=[3, -2] received=[3, -2]
+sent=[50, -30] received=[50, -30]
+sent=[0, 0] received=[0, 0]
+```
+
 ## Tests
 
-Run `spin test` from the project root as a regular user to check UHID packet layout and input boundaries.
+Run `ruby -I. test/protocol_test.rb` with CRuby or `spin test` with Spinel from the project root as a regular user to check UHID packet layout and input boundaries.
 
 The integration test creates two devices with the same name, checks that reports sent to each device can be read back via hidraw, and verifies cleanup after an exception.
 
@@ -70,3 +89,7 @@ mkdir -p build
 spinel -I . test/integration/joystick.rb -o build/check_joystick
 sudo ./build/check_joystick
 ```
+
+## License
+
+[MIT License](LICENSE)
